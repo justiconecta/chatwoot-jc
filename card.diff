@@ -1,0 +1,119 @@
+diff --git a/app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue b/app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue
+index bc7aa62..1cee0b2 100644
+--- a/app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue
++++ b/app/javascript/dashboard/components/widgets/conversation/ConversationCard.vue
+@@ -1,5 +1,6 @@
+ <script setup>
+ import { computed, ref, watch } from 'vue';
++import { useI18n } from 'vue-i18n';
+ import { getLastMessage } from 'dashboard/helper/conversationHelper';
+ import Avatar from 'next/avatar/Avatar.vue';
+ import Icon from 'dashboard/components-next/icon/Icon.vue';
+@@ -50,10 +51,40 @@ const voiceCallData = computed(() => {
+   };
+ });
+ 
++// JustiConecta: status da conversa e agente sempre visíveis no card
++const { locale } = useI18n();
++const JC_STATUS_LABELS = {
++  pt: { open: 'Aberta', pending: 'Pendente', snoozed: 'Adiada', resolved: 'Resolvida' },
++  en: { open: 'Open', pending: 'Pending', snoozed: 'Snoozed', resolved: 'Resolved' },
++};
++const JC_STATUS_CLASSES = {
++  open: 'bg-n-teal-3 text-n-teal-11',
++  pending: 'bg-n-amber-3 text-n-amber-11',
++  snoozed: 'bg-n-blue-3 text-n-blue-11',
++  resolved: 'bg-n-slate-3 text-n-slate-11',
++};
++const jcStatus = computed(() => {
++  const status = props.chat?.status;
++  if (!status) return null;
++  const lang = String(locale.value || '').toLowerCase().startsWith('pt') ? 'pt' : 'en';
++  return {
++    label: JC_STATUS_LABELS[lang][status] || status,
++    classes: JC_STATUS_CLASSES[status] || JC_STATUS_CLASSES.resolved,
++  };
++});
++const jcShowAgent = computed(() => Boolean(props.assignee?.name));
++// Cor estável por agente: tons calmos, sem vermelho, para não competir com alertas
++const JC_AGENT_HUES = [225, 265, 300, 330, 20, 95, 140, 195, 245];
++const jcAgentHue = computed(() => {
++  const id = Math.abs(Number(props.assignee?.id) || 0);
++  return JC_AGENT_HUES[id % JC_AGENT_HUES.length];
++});
++
+ const showMetaSection = computed(() => {
+   return (
+     props.showInboxName ||
+-    (props.showAssignee && props.assignee.name) ||
++    jcShowAgent.value ||
++    Boolean(jcStatus.value) ||
+     props.chat.priority
+   );
+ });
+@@ -117,6 +148,8 @@ watch(
+       'px-0': compact,
+       'px-3': !compact,
+     }"
++    :data-conversation-id="chat.id"
++    :data-status="chat.status"
+     @click="$emit('click', $event)"
+     @contextmenu="$emit('contextmenu', $event)"
+   >
+@@ -157,25 +190,34 @@ watch(
+       >
+         <InboxName v-if="showInboxName" :inbox="inbox" class="flex-1 min-w-0" />
+         <div
+-          class="flex items-baseline gap-2 flex-shrink-0"
+-          :class="{
+-            'flex-1 justify-between': !showInboxName,
+-          }"
++          class="flex items-center gap-1.5 min-w-0"
++          :class="showInboxName ? 'flex-shrink-0 max-w-[60%]' : 'flex-1'"
+         >
+           <span
+-            v-if="showAssignee && assignee.name"
+-            class="text-n-slate-11 text-xs font-medium leading-3 py-0.5 px-0 inline-flex items-center gap-px truncate"
++            v-if="jcShowAgent"
++            class="text-[11px] font-medium leading-4 py-px px-1.5 rounded-md inline-flex items-center gap-1 min-w-0 max-w-[10rem]"
++            :class="isAIAssignee ? 'bg-n-slate-3 text-n-slate-11' : 'jc-agent'"
++            :style="isAIAssignee ? undefined : { '--jc-h': jcAgentHue }"
++            :title="assignee.name"
+           >
+             <Icon
+               :icon="isAIAssignee ? 'i-lucide-bot' : 'i-lucide-user-round'"
+-              class="size-3 text-n-slate-11 flex-shrink-0"
++              class="size-3 flex-shrink-0"
+             />
+             <span class="truncate">{{ assignee.name }}</span>
+           </span>
++          <span class="flex-1" />
+           <CardPriorityIcon
+             :priority="chat.priority"
+             class="flex-shrink-0 !size-3.5"
+           />
++          <span
++            v-if="jcStatus"
++            class="text-[10px] font-semibold leading-4 px-1.5 rounded-full flex-shrink-0 whitespace-nowrap"
++            :class="jcStatus.classes"
++          >
++            {{ jcStatus.label }}
++          </span>
+         </div>
+       </div>
+       <h4
+@@ -242,3 +284,14 @@ watch(
+     </div>
+   </div>
+ </template>
++
++<style scoped>
++.jc-agent {
++  background-color: hsl(var(--jc-h) 70% 50% / 0.12);
++  color: hsl(var(--jc-h) 55% 32%);
++}
++:global(.dark) .jc-agent {
++  background-color: hsl(var(--jc-h) 70% 60% / 0.16);
++  color: hsl(var(--jc-h) 75% 78%);
++}
++</style>
